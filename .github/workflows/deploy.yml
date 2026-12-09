@@ -12,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - run: python3 tests/check.py
+      - run: node tests/journal.mjs
       - run: npm ci && npm run build
       - name: Check Lean proof
         run: |

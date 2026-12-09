@@ -39,3 +39,25 @@ resource "google_cloud_run_v2_service" "api" {
   }
 }
 output "url" { value = google_cloud_run_v2_service.api.uri }
+
+# This service has its own identity and requires Cloud Run IAM authentication.
+resource "google_cloud_run_v2_service" "journal" {
+  name                = "pqsb-spend-journal"
+  location            = "europe-west2"
+  deletion_protection = true
+  template {
+    service_account = "spend-journal@pqsb-orchestrator.iam.gserviceaccount.com"
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 2
+    }
+    containers {
+      image   = var.image
+      command = ["node", "service/journal-server.mjs"]
+      resources {
+        cpu_idle = true
+        limits   = { cpu = "1", memory = "256Mi" }
+      }
+    }
+  }
+}
