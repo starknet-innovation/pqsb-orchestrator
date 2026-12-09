@@ -40,7 +40,7 @@ if (process.argv[2]) {
     async createIfAbsent(_, value){persisted??=Buffer.from(value);},
     async read(){return persisted;}
   };
-  const submit=(payload,signer=async()=>{signatures++;return Buffer.of(1);})=>authorize(payload,storage,signer);
+  const submit=(payload,signer=async()=>{signatures++;return {classical:Buffer.of(1),hashBased:Buffer.of(2)};})=>authorize(payload,storage,signer);
   await assert.rejects(submit({...input(body), endorsement:input(other).endorsement}),{status:403});
   assert.equal(persisted,undefined);
   await assert.rejects(submit(input(body), async()=>{throw new Error("KMS unavailable");}),/KMS unavailable/);

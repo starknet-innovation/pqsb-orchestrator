@@ -42,3 +42,15 @@ resource "google_kms_crypto_key_iam_member" "signer" {
   role          = "roles/cloudkms.signer"
   member        = google_service_account.journal.member
 }
+resource "google_kms_crypto_key" "hash_receipt" {
+  name     = "receipt-slh-v1"
+  key_ring = google_kms_key_ring.journal.id
+  purpose  = "ASYMMETRIC_SIGN"
+  version_template { algorithm = "PQ_SIGN_SLH_DSA_SHA2_128S" }
+  lifecycle { prevent_destroy = true }
+}
+resource "google_kms_crypto_key_iam_member" "hash_signer" {
+  crypto_key_id = google_kms_crypto_key.hash_receipt.id
+  role          = "roles/cloudkms.signer"
+  member        = google_service_account.journal.member
+}

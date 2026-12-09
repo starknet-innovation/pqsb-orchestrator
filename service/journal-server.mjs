@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { authorize, JournalError } from "./journal.mjs";
+import { authorize, recover, JournalError } from "./journal.mjs";
 
 const bucket = "pqsb-orchestrator-spend-journal";
 const kmsVersion = "projects/pqsb-orchestrator/locations/europe-west2/keyRings/spend-journal/cryptoKeys/receipt-v1/cryptoKeyVersions/1";
@@ -23,23 +23,33 @@ const storage = {
   },
   async read(key) {
     const r = await cloud("https://storage.googleapis.com/storage/v1/b/"+bucket+"/o/"+key+"?alt=media");
+    if (r.status === 404) return null;
     if (!r.ok) throw new Error("Journal read failed");
     return Buffer.from(await r.arrayBuffer());
   },
 };
-async function sign(digest) {
+async function signWith(version,payload) {
   const r = await cloud("https://cloudkms.googleapis.com/v1/"+kmsVersion+":asymmetricSign",{
     method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({digest:{sha256:digest.toString("base64")}})
+    body:JSON.stringify(payload)
   });
   if (!r.ok) throw new Error("Receipt signer unavailable");
   const result = await r.json();
-  if (result.name !== kmsVersion || !result.signature) throw new Error("Invalid KMS response");
+  if (result.name !== version || !result.signature) throw new Error("Invalid KMS response");
   return Buffer.from(result.signature,"base64");
+}
+async function sign(digest) {
+  const b64 = digest.toString("base64");
+  const [classical,hashBased] = await Promise.all([
+    signWith(kmsVersion,{digest:{sha256:b64}}),
+    signWith(kmsVersion.replace("/receipt-v1/","/receipt-slh-v1/"),{data:b64})
+  ]);
+  if (hashBased.length !== 7856) throw new Error("Invalid SLH-DSA receipt");
+  return {classical,hashBased};
 }
 createServer(async (req,res) => {
   res.setHeader("Cache-Control","no-store");
-  if (req.url !== "/v1/authorize") { res.writeHead(404).end(); return; }
+  if (!["/v1/authorize","/v1/recover"].includes(req.url)) { res.writeHead(404).end(); return; }
   if (req.method !== "POST") { res.writeHead(405,{Allow:"POST"}).end(); return; }
   try {
     let chunks=[], n=0;
@@ -51,7 +61,7 @@ createServer(async (req,res) => {
     let input;
     try { input=JSON.parse(Buffer.concat(chunks).toString()); }
     catch { throw new JournalError(400,"Invalid JSON"); }
-    const result = await authorize(input,storage,sign);
+    const result = await (req.url === "/v1/recover" ? recover : authorize)(input,storage,sign);
     res.writeHead(200,{"Content-Type":"application/json"}).end(JSON.stringify(result));
   } catch(error) {
     const status = error instanceof JournalError ? error.status : 503;
