@@ -38,7 +38,7 @@ async function signWith(version,payload) {
   if (result.name !== version || !result.signature) throw new Error("Invalid KMS response");
   return Buffer.from(result.signature,"base64");
 }
-async function sign(digest) {
+async function issue(digest) {
   const b64 = digest.toString("base64");
   const [classical,hashBased] = await Promise.all([
     signWith(kmsVersion,{digest:{sha256:b64}}),
@@ -46,6 +46,20 @@ async function sign(digest) {
   ]);
   if (hashBased.length !== 7856) throw new Error("Invalid SLH-DSA receipt");
   return {classical,hashBased};
+}
+// Cache completed dual receipts so an approved recovery read is repeatable
+// without asking either KMS key to sign again.
+async function sign(digest) {
+  const name = "dual-v1-" + digest.toString("hex");
+  let bytes = await storage.read(name);
+  if (!bytes) {
+    const {classical, hashBased} = await issue(digest);
+    await storage.createIfAbsent(name,Buffer.concat([hashBased,classical]));
+    bytes = await storage.read(name);
+  }
+  if (!bytes || bytes.length < 7856+8 || bytes.length > 7856+72)
+    throw new Error("Unreadable receipt");
+  return {hashBased:bytes.subarray(0,7856),classical:bytes.subarray(7856)};
 }
 createServer(async (req,res) => {
   res.setHeader("Cache-Control","no-store");

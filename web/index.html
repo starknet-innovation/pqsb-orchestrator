@@ -8,4 +8,8 @@
 <button id="connect">Connect Ledger</button><p id="device" role="status"></p></section>
 <dl><div><dt>Vault profile</dt><dd>Bare Legacy · k5-124b-cs</dd></div>
 <div><dt>Funding and withdrawals</dt><dd>Unavailable during signer integration</dd></div></dl>
+<section><h2>Recover a spend record</h2>
+<p>Use the original Ledger or a Ledger restored from the same seed. Approve the read on the device to verify the vault’s recorded selection.</p>
+<form id="recovery"><label>Vault index <input name="index" type="number" value="0" min="0" max="2147483647" required></label> <button>Read journal</button></form>
+<p id="recovery-result" role="status"></p></section>
 </main><script src="/bundle.js" defer></script></html>

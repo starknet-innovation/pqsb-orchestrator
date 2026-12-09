@@ -5,3 +5,6 @@
 !service/**
 !package*.json
 web/bundle.js
+
+!sdk
+!sdk/**

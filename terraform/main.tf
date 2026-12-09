@@ -31,6 +31,10 @@ resource "google_cloud_run_v2_service" "api" {
     }
     containers {
       image = var.image
+      env {
+        name  = "JOURNAL_URL"
+        value = google_cloud_run_v2_service.journal.uri
+      }
       resources {
         cpu_idle = true
         limits   = { cpu = "1", memory = "256Mi" }
@@ -60,4 +64,11 @@ resource "google_cloud_run_v2_service" "journal" {
       }
     }
   }
+}
+resource "google_cloud_run_v2_service_iam_member" "journal_client" {
+  project  = "pqsb-orchestrator"
+  location = google_cloud_run_v2_service.journal.location
+  name     = google_cloud_run_v2_service.journal.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:orchestrator-runtime@pqsb-orchestrator.iam.gserviceaccount.com"
 }
