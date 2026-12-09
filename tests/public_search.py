@@ -1,11 +1,11 @@
 """Cross-check every search stage against the independently solved upstream fixture."""
 
 import json
-from pathlib import Path
 import struct
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 fixture = json.loads((root / "tests/spend.json").read_text())

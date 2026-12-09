@@ -7,17 +7,16 @@ Use the pinned upstream bare_legacy directory on PYTHONPATH.
 
 import argparse
 import concurrent.futures
-import hashlib
 import json
 import os
-from pathlib import Path
 import struct
 import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import Request, urlopen
+from pathlib import Path
 from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 import legacy_compiler as btc
 
@@ -25,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sdk"))
 from legacy_unlock import assemble
 
 JOURNAL = "https://pqsb-spend-journal-jdw4hhxguq-nw.a.run.app"
-SPECULOS = f"http://127.0.0.1:{int(os.environ.get('SPECULOS_PORT', 5089))}"
+SPECULOS = f"http://127.0.0.1:{int(os.environ.get('SPECULOS_PORT', '5089'))}"
 
 
 def request(url, data=None, headers=None):

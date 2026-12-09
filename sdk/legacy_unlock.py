@@ -5,8 +5,9 @@ profile. The inputs are a public transaction, locking script, journal
 selection and the seventeen witness elements released by the Ledger.
 """
 
-from hashlib import sha256
 import struct
+from hashlib import sha256
+
 import legacy_compiler as ref
 
 
