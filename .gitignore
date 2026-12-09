@@ -1,0 +1,7 @@
+__pycache__/
+.terraform/
+*.tfstate*
+*.tfplan
+*.so
+node_modules/
+web/bundle.js

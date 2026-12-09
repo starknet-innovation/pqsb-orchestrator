@@ -1,0 +1,57 @@
+name: Verify and deploy
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: python3 tests/check.py
+      - run: npm ci && npm run build
+      - name: Check Lean proof
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/v4.1.2/elan-init.sh | sh -s -- -y --default-toolchain none
+          cd lean && ~/.elan/bin/lean PublicFilter.lean
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency: pqsb-deploy
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REGISTRY: europe-west2-docker.pkg.dev/pqsb-orchestrator/orchestrator
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: projects/897956222758/locations/global/workloadIdentityPools/github-actions/providers/github
+          service_account: github-deploy@pqsb-orchestrator.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_wrapper: false
+      - name: Publish runtime and worker images
+        run: |
+          gcloud auth configure-docker europe-west2-docker.pkg.dev --quiet
+          for image in api worker; do
+            context=.
+            base="$REGISTRY"
+            if [ "$image" = worker ]; then context=worker; base=europe-west2-docker.pkg.dev/pqsb-orchestrator/public-workers; fi
+            docker build --tag "$base/$image:$GITHUB_SHA" "$context"
+            docker push "$base/$image:$GITHUB_SHA"
+            docker inspect --format '{{index .RepoDigests 0}}' "$base/$image:$GITHUB_SHA" > "$RUNNER_TEMP/$image"
+          done
+      - name: Apply Terraform
+        working-directory: terraform
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -var="image=$(cat "$RUNNER_TEMP/api")" -out="$RUNNER_TEMP/runtime.tfplan"
+          terraform apply -input=false "$RUNNER_TEMP/runtime.tfplan"
+          curl -fsS "$(terraform output -raw url)/api/v1/profile"

@@ -1,0 +1,7 @@
+*
+!web
+!web/**
+!service
+!service/**
+!package*.json
+web/bundle.js
