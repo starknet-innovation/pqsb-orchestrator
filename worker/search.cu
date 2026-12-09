@@ -91,19 +91,22 @@ static Tail prepare(const Byte *p, int n) {
     t.blocks[t.bytes - 1 - i] = Byte(bits >> (8 * i));
   return t;
 }
+BOTH static Hash outer_hash(Hash inner) {
+  Byte outer[64] = {};
+  outer[32] = 0x80;
+  outer[62] = 1;
+  for (int i = 0; i < 32; i++)
+    outer[i] = Byte(inner.w[i / 4] >> (24 - 8 * (i % 4)));
+  Hash h = initial();
+  compress(h, outer);
+  return h;
+}
 BOTH static Hash digest(Tail t, Word lock) {
   for (int i = 0; i < 4; i++)
     t.blocks[t.lock + i] = Byte(lock >> (8 * i));
   for (int i = 0; i < t.bytes; i += 64)
     compress(t.prefix, t.blocks + i);
-  Byte outer[64] = {};
-  outer[32] = 0x80;
-  outer[62] = 1;
-  for (int i = 0; i < 32; i++)
-    outer[i] = Byte(t.prefix.w[i / 4] >> (24 - 8 * (i % 4)));
-  Hash h = initial();
-  compress(h, outer);
-  return h;
+  return outer_hash(t.prefix);
 }
 BOTH static int compare(Hash a, Hash b) {
   for (int i = 0; i < 8; i++)
@@ -169,5 +172,100 @@ extern "C" int search(const Byte *a, int na, const Byte *b, int nb, Word start,
     err = cudaMemcpy(out, device, count, cudaMemcpyDeviceToHost);
   auto cleanup = cudaFree(device);
   return int(err == cudaSuccess ? cleanup : err);
+#endif
+}
+
+// Enumerate k-element subsets by their combinatorial number system rank:
+// rank = sum(choose(entry[i]-1,i+1)) for increasing one-based entry ids.
+BOTH static Word choose(int n, int k) {
+  if (n < k)
+    return 0;
+  uint64_t value = 1;
+  for (int i = 1; i <= k; i++)
+    value = value * (n - i + 1) / i;
+  return Word(value);
+}
+struct SubsetWork {
+  Hash prefix, hub;
+  int start_byte, first_entry, padded_size, k;
+};
+BOTH static bool subset_hit(const SubsetWork &work, const Byte *p, Word rank) {
+  int cuts[4], upper = 163;
+  for (int j = work.k; j > 0; j--) {
+    int lo = j - 1, hi = upper;
+    while (lo < hi) {
+      int mid = (lo + hi + 1) / 2;
+      if (choose(mid, j) <= rank)
+        lo = mid;
+      else
+        hi = mid - 1;
+    }
+    cuts[work.k - j] = work.first_entry + (163 - lo) * 31;
+    rank -= choose(lo, j);
+    upper = lo - 1;
+  }
+  Hash inner = work.prefix;
+  int read = work.start_byte, cut = 0;
+  for (int pos = work.start_byte; pos < work.padded_size; pos += 64) {
+    Byte block[64];
+    for (int i = 0; i < 64; i++) {
+      if (cut < work.k && read == cuts[cut]) {
+        read += 10;
+        cut++;
+      }
+      block[i] = p[read++];
+    }
+    compress(inner, block);
+  }
+  return hit(work.hub, outer_hash(inner));
+}
+#ifndef PQSB_CPU
+static __global__ void sweep_subsets(SubsetWork work, const Byte *p, Word start,
+                                     int count, Byte *out) {
+  int i = blockDim.x * blockIdx.x + threadIdx.x;
+  if (i < count)
+    out[i] = subset_hit(work, p, start + i);
+}
+#endif
+// p is the full uncut V sighash preimage with a corrected CompactSize and its
+// final padding already calculated for k removals. Each dummy push is 10 bytes.
+extern "C" int subsets(const Byte *p, int n, int first, const Byte *hub, int k,
+                       Word start, int count, Byte *out) {
+  if (!p || !hub || !out || k < 2 || k > 4 || n > 11200 || first < 0 ||
+      first + 163 * 31 + 10 > n - 64 || (n - 10 * k) % 64 || count < 1 ||
+      count > 1048576 || uint64_t(start) + count > choose(164, k))
+    return -1;
+  SubsetWork w{};
+  w.k = k;
+  w.first_entry = first;
+  w.padded_size = n - 10 * k;
+  w.prefix = initial();
+  w.start_byte = first / 64 * 64;
+  for (int pos = 0; pos < w.start_byte; pos += 64)
+    compress(w.prefix, p + pos);
+  for (int i = 0; i < 8; i++)
+    w.hub.w[i] = read_be(hub + 4 * i);
+#ifdef PQSB_CPU
+  for (int i = 0; i < count; i++)
+    out[i] = subset_hit(w, p, start + i);
+  return 0;
+#else
+  Byte *device = nullptr, *result = nullptr;
+  cudaError_t err = cudaMalloc(&device, n);
+  if (err != cudaSuccess)
+    return int(err);
+  err = cudaMalloc(&result, count);
+  if (err == cudaSuccess)
+    err = cudaMemcpy(device, p, n, cudaMemcpyHostToDevice);
+  if (err == cudaSuccess) {
+    sweep_subsets<<<(count + 127) / 128, 128>>>(w, device, start, count,
+                                                result);
+    err = cudaGetLastError();
+  }
+  if (err == cudaSuccess)
+    err = cudaMemcpy(out, result, count, cudaMemcpyDeviceToHost);
+  cudaFree(result);
+  cudaFree(device);
+  return int(err);
 #endif
 }

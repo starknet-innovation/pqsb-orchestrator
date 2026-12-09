@@ -1,0 +1,5 @@
+{
+  "endpoint": "va2j3ua508udp4",
+  "image": "europe-west2-docker.pkg.dev/pqsb-orchestrator/public-workers/worker@sha256:1f997e45099cbe5aee7856a87c4923bfcb2f8d599881529de088a5d4fc0d392b",
+  "gpu": "NVIDIA GeForce RTX 4090"
+}

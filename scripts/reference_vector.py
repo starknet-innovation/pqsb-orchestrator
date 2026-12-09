@@ -29,6 +29,16 @@ with tempfile.TemporaryDirectory() as work:
 result = verify_solved_legacy_tx(vault, tx, record)
 tx.sequence = record["seq"]
 tx.locktime = record.get("lt", record.get("locktime"))
+tx.script_sig = vault.script_sig(tx, record["picks"], record["subs"])
+if len(sys.argv) > 2:
+    def verdict(raw):
+        line = f"{vault.script.hex()} 50000 {raw.hex()} 0\n"
+        return subprocess.check_output([sys.argv[2]], input=line, text=True).strip()
+    raw = bytearray(tx.serialize())
+    assert verdict(raw) == "1"
+    raw[-1] ^= 1
+    assert verdict(raw) == "0"
+    print("Bitcoin consensus library accepted spend and rejected locktime mutation",file=sys.stderr)
 w, v = strip_separators(vault.script), strip_separators(vault.script[vault.v0:])
 def prefix(script):
     return tx.head_bytes()+varint(len(script))+script+struct.pack("<I", tx.sequence)+tx.outs_bytes()
@@ -39,5 +49,5 @@ for hub, subset in zip((w,v,w,v), record["subs"]):
         sub = find_and_delete(sub, vault.J[entry-1])
     pairs.append((hub,sub))
 print(json.dumps({"profile":name, "sequence":tx.sequence, "locktime":tx.locktime,
-                  "w_prefix":prefix(w).hex(), "v_prefix":prefix(v).hex(), "txid":result["txid"],
+                  "w_prefix":prefix(w).hex(), "v_prefix":prefix(v).hex(), "txid":result["txid"], "subsets":record["subs"],
                   "slot_digests":[[tx.legacy_digest(a).to_bytes(32,"big").hex(),tx.legacy_digest(b).to_bytes(32,"big").hex()] for a,b in pairs]}))

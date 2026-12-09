@@ -17,17 +17,30 @@ endpoint = sys.argv[1]
 def cli(*args):
     return json.loads(subprocess.check_output(["runpodctl", *args], text=True))
 
-config = cli("serverless","get",endpoint)
-if config.get("name") != "pqsb-orchestrator-legacy124" or config.get("workersMax") != 1 or config.get("workersMin") != 0:
-    raise SystemExit("unexpected endpoint settings")
-# Runpod API fields use milliseconds for execution and seconds for idle time.
-if config.get("executionTimeoutMs") != 60000 or config.get("idleTimeout") != 5:
-    raise SystemExit("unexpected endpoint timeouts")
-sku = "NVIDIA GeForce RTX 4090"
-req = urllib.request.Request("https://api.runpod.io/v2/catalog/gpus/"+urllib.parse.quote(sku,safe=""),
-                             headers={"Authorization":"Bearer "+os.environ["RUNPOD_API_KEY"]})
-with urllib.request.urlopen(req,timeout=15) as response:
-    rate = json.load(response)["price"]["serverless"]
+def read(path):
+    req = urllib.request.Request("https://api.runpod.io/v2/"+path,
+                                 headers={"Authorization":"Bearer "+os.environ["RUNPOD_API_KEY"]})
+    with urllib.request.urlopen(req,timeout=15) as response:
+        return json.load(response)
+
+release = json.loads((repo/"worker/release.json").read_text())
+if endpoint != release["endpoint"]:
+    raise SystemExit("unexpected endpoint")
+config = read("serverless/"+endpoint)
+workers = config["workers"]
+if (config["name"] != "pqsb-orchestrator-legacy124" or workers["max"] != 1
+        or workers["min"] != 0 or workers["idleTimeout"] != 5 or workers["initTimeout"] != 120
+        or config["timeout"] != 60000 or config["gpu"]["count"] != 1
+        or config["image"] != release["image"]):
+    raise SystemExit("unexpected worker configuration")
+catalog = read("catalog/gpus")
+if isinstance(catalog,dict):
+    catalog = catalog["gpus"]
+cards = [g for g in catalog if g.get("pool") in config["gpu"]["pools"]
+         and g["id"] not in config["gpu"].get("excludedTypes",[])]
+if [g["id"] for g in cards] != [release["gpu"]]:
+    raise SystemExit("unexpected eligible GPU types")
+rate = cards[0]["price"]["serverless"]
 if not 0 < rate <= 2:
     raise ValueError("catalog price exceeds reservation assumptions")
 fixture = json.loads((repo/"tests/spend.json").read_text())

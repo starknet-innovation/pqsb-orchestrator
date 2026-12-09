@@ -49,3 +49,8 @@ with tempfile.TemporaryDirectory() as work:
     assert [digest(v, lock).hex(), digest(w, lock).hex()] == spend["slot_digests"][0]
     out = (ctypes.c_ubyte * 1)()
     assert search(w, len(w), v, len(v), lock, 1, out) == 0 and out[0] == 1
+    from math import comb
+    from worker.subsets import subset_range
+    for slot, ids in enumerate(spend["subsets"],1):
+        rank = sum(comb(e-1, j) for j,e in enumerate(sorted(ids),1))
+        assert rank in subset_range(ctypes.CDLL(str(lib)), w, v, lock, slot, rank-3, 7)

@@ -6,5 +6,5 @@ FROM nvidia/cuda:12.6.3-runtime-ubuntu22.04
 RUN apt-get update && apt-get install -y --no-install-recommends python3-pip ca-certificates && rm -rf /var/lib/apt/lists/* && pip3 install --no-cache-dir runpod==1.7.13
 WORKDIR /app
 COPY --from=build /search.so .
-COPY handler.py .
+COPY handler.py subsets.py ./
 CMD ["python3","-u","handler.py"]

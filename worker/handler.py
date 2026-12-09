@@ -5,7 +5,7 @@ import os
 
 def run(job):
     payload = job["input"]
-    if not isinstance(payload, dict) or set(payload) != {"w_prefix", "v_prefix", "start", "count"}:
+    if not isinstance(payload, dict) or set(payload) not in ({"w_prefix", "v_prefix", "start", "count"}, {"w_prefix", "v_prefix", "start", "count", "slot", "locktime"}):
         raise ValueError("invalid public search request")
     start, count = payload["start"], payload["count"]
     if type(start) != int or type(count) != int or not 1 <= count <= 2**20 or not 0 <= start <= 2**32-count:
@@ -20,7 +20,12 @@ def run(job):
             raise ValueError("expected canonical lowercase hex")
         prefixes.append(prefix)
     a, b = prefixes
-    search = ctypes.CDLL(os.path.join(os.path.dirname(__file__), "search.so")).search
+    lib = ctypes.CDLL(os.path.join(os.path.dirname(__file__), "search.so"))
+    if "slot" in payload:
+        from subsets import subset_range
+        ranks = subset_range(lib, a, b, payload["locktime"], payload["slot"], start, count)
+        return {"start": start, "count": count, "ranks": ranks}
+    search = lib.search
     output = (ctypes.c_ubyte * count)()
     search.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
                        ctypes.c_uint32, ctypes.c_int, ctypes.POINTER(ctypes.c_ubyte)]
