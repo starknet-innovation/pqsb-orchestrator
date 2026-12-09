@@ -29,7 +29,7 @@ const storage = {
   },
 };
 async function signWith(version,payload) {
-  const r = await cloud("https://cloudkms.googleapis.com/v1/"+kmsVersion+":asymmetricSign",{
+  const r = await cloud("https://cloudkms.googleapis.com/v1/"+version+":asymmetricSign",{
     method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify(payload)
   });
