@@ -1,13 +1,15 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 
+import { rates } from "./slipstream.mjs";
+
 const files = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/style.css", ["style.css", "text/css"]],
   ["/bundle.js", ["bundle.js", "text/javascript"]],
 ]);
 const profile = {
-  network: "mainnet", profile: "k5-124b-cs", signer: "ledger",
+  network: "mainnet", profile: "k5-124b-cs", signer: "ledger", relay: "MARA Slipstream",
   upstream: "d1208dc97ca2e26502927505f06f608160c34643",
   fundingEnabled: false, signingEnabled: false,
 };
@@ -17,6 +19,13 @@ createServer(async (req, res) => {
   if (req.method !== "GET") { res.writeHead(405, {Allow:"GET"}).end(); return; }
   if (req.url === "/api/v1/profile") {
     res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify(profile)); return;
+  }
+  if (req.url === "/api/v1/miner/rates") {
+    try {
+      const result = await rates();
+      res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify(result));
+    } catch { res.writeHead(503).end(); }
+    return;
   }
   const asset = files.get(req.url);
   if (!asset) { res.writeHead(404).end(); return; }

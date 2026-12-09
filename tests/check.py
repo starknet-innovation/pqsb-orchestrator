@@ -41,3 +41,11 @@ with tempfile.TemporaryDirectory() as work:
             hits += expected
     assert hits > 0
     print(f"81920 searches match hashlib, including {hits} public candidates")
+    spend = json.loads((root / "tests/spend.json").read_text())
+    for z0, z1 in spend["slot_digests"]:
+        assert candidate(bytes.fromhex(z0), bytes.fromhex(z1))
+    w, v = (bytes.fromhex(spend[name]) for name in ("w_prefix", "v_prefix"))
+    lock = spend["locktime"]
+    assert [digest(v, lock).hex(), digest(w, lock).hex()] == spend["slot_digests"][0]
+    out = (ctypes.c_ubyte * 1)()
+    assert search(w, len(w), v, len(v), lock, 1, out) == 0 and out[0] == 1

@@ -16,7 +16,7 @@ jobs:
       - name: Check Lean proof
         run: |
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/v4.1.2/elan-init.sh | sh -s -- -y --default-toolchain none
-          cd lean && ~/.elan/bin/lean PublicFilter.lean
+          cd lean && ~/.elan/bin/lean PublicFilter.lean && ~/.elan/bin/lean SpendBinding.lean
   deploy:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
